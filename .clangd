@@ -1,0 +1,10 @@
+# C23 / Cortex-M7 交叉编译环境配置
+# compile_commands.json 由 `pixi run database` 生成，按上下文分布在不同目录
+CompileFlags:
+  CompilationDatabase: out/Firmware/Debug+QEMU
+  Add:
+    - -std=c23
+  Remove:
+    - -fno-builtin
+Diagnostics:
+  UnusedIncludes: Strict

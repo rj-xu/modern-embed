@@ -1,0 +1,92 @@
+﻿solution:
+  created-for: cmsis-toolbox@2.14.1
+
+  compiler: CLANG
+  language-C: c23
+
+  packs:
+    - pack: ARM::CMSIS@^6.3.0
+    # CMSIS 6 把通用 Cortex-M 伪设备（ARMCM7 等）移到了 Cortex_DFP pack。
+    # 自研 SoC DFP 到位前，用它提供 device header / startup / system 文件。
+    - pack: ARM::Cortex_DFP@^1.2.0
+
+  # -------------------------------------------------------------------------
+  # 四个平台 target-type。Board=真实 SoC（0x08000000 Flash），
+  # HAPS/Renode/QEMU 共用 AN500 映射（CODE 从 0x0 起）。
+  # -------------------------------------------------------------------------
+  target-types:
+    - type: Board
+      device: ARMCM7
+      target-set:
+        - set: board
+          images:
+            - project-context: Bootloader.Release
+            - project-context: Firmware.Release
+
+    - type: HAPS
+      device: ARMCM7
+
+    - type: Renode
+      device: ARMCM7
+
+    - type: QEMU
+      device: ARMCM7
+
+  # -------------------------------------------------------------------------
+  # 三种构建模式。优化参数直接内联，避免 --config= 路径解析依赖 cwd。
+  # 对应 ATfE 的 Omax.cfg / OmaxLTO.cfg / Osize.cfg（见 config/ 目录）。
+  #
+  # -nostartfiles：ATfE 的 bare-metal 驱动默认会把 picolibc 的 crt0.o 和
+  # libc.a 拉进链接。本项目自带 common/src/startup.c（向量表 + .data/.bss
+  # 初始化），且 freestanding 无 libc，两套启动并存会符号冲突。
+  # -------------------------------------------------------------------------
+  build-types:
+    - type: Debug
+      debug: on
+      optimize: debug
+      define:
+        - DEBUG: 1
+      misc:
+        - for-compiler: CLANG
+          C-CPP: [-O0, -g, -gdwarf-5]
+          ASM: [-gdwarf-5]
+          Link-C: [-nostartfiles]
+
+    - type: Release
+      debug: off
+      optimize: size
+      define:
+        - NDEBUG
+      misc:
+        - for-compiler: CLANG
+          C-CPP: [-Oz, -ffunction-sections, -fdata-sections]
+          # CMSIS-Toolbox 会把 misc 的取值按逗号拆成一个个选项，
+          # "-Wl,--gc-sections" 会被拆成 "-Wl" 和 "--gc-sections"（前者缺参数、
+          # 后者 clang 不认识）。用 clang 的 -Xlinker 逐个转发给 lld 即可绕开逗号。
+          Link-C: [-nostartfiles, -Xlinker, --gc-sections]
+
+    - type: Performance
+      debug: off
+      optimize: speed
+      define:
+        - NDEBUG
+        - FAST_MATH: 1
+      misc:
+        - for-compiler: CLANG
+          C-CPP: [-O3, -ffast-math, -flto=full, -fvirtual-function-elimination]
+          Link-C: [-nostartfiles, -flto=full]
+
+  # -------------------------------------------------------------------------
+  # 12 组上下文的产物隔离。
+  # 相对路径以本 csolution.yml 所在目录（solution/）为基准。
+  # outdir 支持 $Project$/$TargetType$/$BuildType$ 展开；tmpdir 是 solution 级
+  # 目录，不接受项目级占位符（否则会生成字面量 '$' 路径导致 ninja 报错）。
+  # -------------------------------------------------------------------------
+  output-dirs:
+    tmpdir: ../tmp
+    outdir: ../out/$Project$/$TargetType$/$BuildType$
+
+  projects:
+    - project: ../bootrom/BootROM.cproject.yml
+    - project: ../bootloader/Bootloader.cproject.yml
+    - project: ../firmware/Firmware.cproject.yml

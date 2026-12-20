@@ -1,0 +1,136 @@
+[workspace]
+name = "modern-embed"
+version = "0.1.0"
+description = "C23 + CMSIS6 + ATfE Cortex-M7 three-stage firmware with Board/HAPS/Renode/QEMU targets"
+channels = ["conda-forge"]
+platforms = ["win-64", "linux-64", "osx-arm64"]
+license = "MIT"
+
+# ---------------------------------------------------------------------------
+# 宿主基础依赖：所有环境共享
+# ---------------------------------------------------------------------------
+[dependencies]
+cmake = ">=4.2.1,<5"
+ninja = ">=1.12,<2"
+python = ">=3.11,<3.13"
+pip = "*"
+
+# ---------------------------------------------------------------------------
+# build feature：宿主 LLVM 辅助工具（不是目标工具链，目标工具链由 ATfE 提供）
+# ---------------------------------------------------------------------------
+[feature.build.dependencies]
+llvm = "20.1.*"
+lld = "20.1.*"
+
+# Robot Framework 是 renode-test 的运行器（renode/tests/boot_chain.robot）。
+# 1.15.0 自带的 robot 关键字与 robotframework 4.x~6.x 匹配；
+# psutil / pyyaml 是 Renode 关键字库（tests/helper.py）的依赖。
+[feature.build.pypi-dependencies]
+robotframework = ">=4.1,<7"
+robotframework-retryfailed = "==0.2.0"
+psutil = ">=5.9,<6"
+pyyaml = ">=6.0,<7"
+
+# ---------------------------------------------------------------------------
+# debug feature：pyOCD 必须走 PyPI（conda-forge 的 0.34 太旧）
+#
+# GDB 不走 conda：conda-forge 在 win-64 上没有 gdb 包，也没有 arm-none-eabi-gdb
+# 或 gdb-multiarch。调试走 pyOCD 的 `pyocd gdbserver`（RSP 端口 3333），
+# VSCode 侧的 GDB 客户端由 Arm.vscode-cmsis-debugger 扩展自带，无需 conda 依赖。
+# 需要独立 gdb 命令行时另装 arm-none-eabi-gdb 并自行加入 PATH。
+# ---------------------------------------------------------------------------
+[feature.debug.pypi-dependencies]
+pyocd = ">=0.47,<0.48"
+
+# ---------------------------------------------------------------------------
+# 环境：build / debug 共用 solve-group，避免 cmake/python 版本漂移
+# ---------------------------------------------------------------------------
+[environments]
+default = { features = ["build"], solve-group = "host-tools" }
+build = { features = ["build"], solve-group = "host-tools" }
+debug = { features = ["build", "debug"], solve-group = "host-tools" }
+
+# ---------------------------------------------------------------------------
+# 激活脚本：版本常量（路径在脚本中按平台拼装）
+# ---------------------------------------------------------------------------
+[activation]
+scripts = ["scripts/activate.sh"]
+
+[activation.env]
+CMSIS_TOOLBOX_VERSION = "2.14.1"
+ATFE_VERSION = "20.1.0"
+QEMU_VERSION = "10.1.0"
+RENODE_VERSION = "1.15.0"
+SOLUTION = "solution/hbf.csolution.yml"
+CONTEXT = "Firmware.Debug+QEMU"
+
+[target.win-64.activation]
+scripts = ["scripts/activate.bat"]
+
+# ---------------------------------------------------------------------------
+# 任务
+# ---------------------------------------------------------------------------
+[tasks]
+# 内部：下载并校验工具链（outputs 提供增量缓存）
+_fetch-toolbox = { cmd = "python scripts/fetch_tools.py cmsis-toolbox $CMSIS_TOOLBOX_VERSION", outputs = [".tools/cmsis-toolbox/.stamp"] }
+_fetch-atfe = { cmd = "python scripts/fetch_tools.py atfe $ATFE_VERSION", outputs = [".tools/atfe/.stamp"] }
+_fetch-qemu = { cmd = "python scripts/fetch_tools.py qemu $QEMU_VERSION", outputs = [".tools/qemu-src/.stamp"] }
+_fetch-renode = { cmd = "python scripts/fetch_tools.py renode $RENODE_VERSION", outputs = [".tools/renode/.stamp"] }
+
+bootstrap = { cmd = "python scripts/fetch_tools.py all", depends-on = [] }
+packs-init = { cmd = "cpackget init https://www.keil.com/pack/index.pidx" }
+# 安装构建所需的 CMSIS pack：
+#   ARM::CMSIS       —— CMSIS-Core (core_cm7.h 等)
+#   ARM::Cortex_DFP  —— CMSIS 6 把通用 Cortex-M 伪设备（ARMCM7）移到了这个 pack
+packs-add = { cmd = "python scripts/install_packs.py", depends-on = ["packs-init"] }
+
+convert = { cmd = "csolution convert $SOLUTION -c $CONTEXT", depends-on = ["_fetch-toolbox", "_fetch-atfe"] }
+# 编译数据库。用 build 而不是 cbuild setup：setup -r 会连带删掉已构建的 ELF。
+# 上下文列表与 solution/hbf.cbuild-set.yml 保持一致（cbuild setup --context-set
+# 读的就是那个文件）。-r 重建的原因见上面 build 任务的注释。
+database = { cmd = "cbuild $SOLUTION --packs -r -c BootROM.Debug+QEMU -c Bootloader.Debug+QEMU -c Firmware.Debug+QEMU", default-environment = "build" }
+
+# -r 重建：cbuild 的中间目录按"本次选择的上下文在列表中的序号"编号，
+# 换一组上下文就会复用旧 CMake 缓存并报 source mismatch，-r 先清掉再重建。
+build = { cmd = "cbuild $SOLUTION --packs -r -c $CONTEXT", default-environment = "build" }
+build-all = { cmd = "python scripts/build_all.py", default-environment = "build" }
+clean = { cmd = "cbuild $SOLUTION -C", default-environment = "build" }
+
+# 代码质量：格式化与静态检查
+format = { cmd = "python scripts/lint.py format", default-environment = "build" }
+format-check = { cmd = "python scripts/lint.py format-check", default-environment = "build" }
+tidy = { cmd = "python scripts/lint.py tidy", default-environment = "build" }
+lint = { cmd = "python scripts/lint.py format-check && python scripts/lint.py tidy", default-environment = "build" }
+
+# 平台运行时
+run-qemu = { cmd = "scripts/run_qemu.bat", default-environment = "build" }
+run-renode = { cmd = "scripts/run_renode.bat", default-environment = "build" }
+
+# Renode 的 CI 测试（Robot）。Renode 自带的 renode-test.bat 依赖 Windows 的
+# `py` 启动器，它看不到 pixi 环境里的 Python；scripts/run_renode_test.py 直接
+# 驱动 Robot，并注入 Renode 关键字库需要的 RENODEKEYWORDS/DIRECTORY 变量。
+test-renode = { cmd = "python scripts/run_renode_test.py", default-environment = "build" }
+
+# VSCode 启动（继承 pixi 环境 PATH）
+code = { cmd = "scripts/launch_vscode.bat", default-environment = "debug" }
+
+# 调试（debug 环境）
+[feature.debug.tasks]
+gdbserver-hw = { cmd = "pyocd gdbserver --cbuild-run out/Firmware/Board/Debug/Firmware.cbuild-run.yml", default-environment = "debug" }
+flash-hw = { cmd = "pyocd load --cbuild-run out/Firmware/Board/Release/Firmware.cbuild-run.yml", default-environment = "debug" }
+list-probes = { cmd = "pyocd list", default-environment = "debug" }
+
+# ---------------------------------------------------------------------------
+# 平台特定覆盖：基础 task 用 .bat（Windows），这里为 Unix 提供 .sh 版本。
+# ---------------------------------------------------------------------------
+[target.linux-64.tasks]
+run-qemu = { cmd = "sh scripts/run_qemu.sh", default-environment = "build" }
+run-renode = { cmd = "sh scripts/run_renode.sh", default-environment = "build" }
+test-renode = { cmd = "python scripts/run_renode_test.py", default-environment = "build" }
+code = { cmd = "sh scripts/launch_vscode.sh", default-environment = "debug" }
+
+[target.osx-arm64.tasks]
+run-qemu = { cmd = "sh scripts/run_qemu.sh", default-environment = "build" }
+run-renode = { cmd = "sh scripts/run_renode.sh", default-environment = "build" }
+test-renode = { cmd = "python scripts/run_renode_test.py", default-environment = "build" }
+code = { cmd = "sh scripts/launch_vscode.sh", default-environment = "debug" }

@@ -1,0 +1,32 @@
+:name: HBF M7 SoC - three-stage boot
+:description: BootROM -> Bootloader -> Firmware on custom Cortex-M7 with HBF controller
+
+using sysbus
+$name ?= "hbfm7"
+mach create $name
+
+# Hot-load the C# peripheral before platform description.
+# Paths are relative to this script's directory (renode/scripts).
+include @../peripheral/HBFController.cs
+machine LoadPlatformDescription @../platform/hbf_m7.repl
+
+# Binary paths (override from CLI with $out=... $target=... $build=...)
+$out ?= @../../out
+$target ?= "Renode"
+$build ?= "Debug"
+
+showAnalyzer sysbus.uart0
+
+macro reset """
+    # Load order matters: last ELF determines initial PC/VTOR guess.
+    # Load Application first, Bootloader next, BootROM last.
+    sysbus LoadELF @$out/Firmware/$target/$build/Firmware.elf
+    sysbus LoadELF @$out/Bootloader/$target/$build/Bootloader.elf
+    sysbus LoadELF @$out/BootROM/$target/$build/BootROM.elf
+    # Force initial vector table to BootROM at 0x0
+    sysbus.cpu VectorTableOffset 0x00000000
+"""
+runMacro $reset
+
+machine StartGdbServer 3334 false
+start

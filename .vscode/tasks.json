@@ -1,0 +1,71 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "bootstrap",
+      "type": "shell",
+      "command": "pixi run bootstrap",
+      "problemMatcher": []
+    },
+    {
+      "label": "packs-init",
+      "type": "shell",
+      "command": "pixi run packs-init",
+      "problemMatcher": []
+    },
+    {
+      "label": "build: all (4 platforms x 3 modes)",
+      "type": "shell",
+      "command": "pixi run build-all",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "build: Firmware Debug+QEMU",
+      "type": "shell",
+      "command": "pixi run build",
+      "options": { "env": { "CONTEXT": "Firmware.Debug+QEMU" } },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "build: Firmware Debug+Board",
+      "type": "shell",
+      "command": "pixi run build",
+      "options": { "env": { "CONTEXT": "Firmware.Debug+Board" } },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "database (clangd)",
+      "type": "shell",
+      "command": "pixi run database",
+      "problemMatcher": []
+    },
+    {
+      "label": "run: QEMU",
+      "type": "shell",
+      "command": "pixi run run-qemu",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "run: Renode",
+      "type": "shell",
+      "command": "pixi run run-renode",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "debug: pyOCD gdbserver (HW)",
+      "type": "shell",
+      "command": "pixi run -e debug gdbserver-hw",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "flash: HW",
+      "type": "shell",
+      "command": "pixi run -e debug flash-hw",
+      "problemMatcher": []
+    }
+  ]
+}

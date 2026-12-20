@@ -1,0 +1,42 @@
+// Renode platform description: custom Cortex-M7 SoC with HBF controller.
+// Memory map follows AN500: CODE 0x0, SRAM 0x20000000, APB 0x40000000.
+// C# peripheral HBFController.cs is hot-loaded via the .resc script.
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m7"
+    numberOfMPURegions: 16
+    nvic: nvic
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    -> cpu@0
+
+// CODE region (BootROM / Bootloader / Firmware)
+code: Memory.MappedMemory @ sysbus 0x00000000
+    size: 0x00400000
+
+// SRAM region
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x00400000
+
+// APB peripheral bus region. Renode refuses to register a peripheral inside a
+// MappedMemory region, so this window must cover only the addresses that no
+// peripheral claims:
+//   0x40004000  UART (PL011)
+//   0x40020000  HBF controller
+apb: Memory.MappedMemory @ sysbus 0x40008000
+    size: 0x00010000
+
+// HBF controller - external IRQ 6 -> NVIC input 6
+// (Class registered by HBFController.cs before platform load)
+hbf: Miscellaneous.HBFController @ sysbus 0x40020000
+    -> nvic@6
+
+// Console UART at 0x40004000. Use the CMSDK APB UART, not the PL011:
+// the firmware writes DR directly and never initialises the UART, and
+// PL011 drops characters while it is disabled. CMSDK_APB_UART is the same
+// model QEMU's mps2-an500 uses, so both simulators behave identically.
+// No NVIC line is wired: the console is write-only and needs no interrupt
+// (CMSDK_APB_UART exposes both TxInterrupt and RxInterrupt, so an unnamed
+// connection would be ambiguous).
+uart0: UART.CMSDK_APB_UART @ sysbus 0x40004000

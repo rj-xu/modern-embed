@@ -1,0 +1,6 @@
+{
+  "recommendations": [
+    "Arm.vscode-cmsis-debugger",
+    "llvm-vs-code-extensions.vscode-clangd"
+  ]
+}

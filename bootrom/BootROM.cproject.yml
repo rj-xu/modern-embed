@@ -1,0 +1,32 @@
+project:
+  description: Stage-1 BootROM (boardroom) - validates and jumps to Bootloader
+
+  groups:
+    - group: App
+      files:
+        - file: ./src/main.c
+    - group: Common
+      files:
+        - file: ../common/src/startup.c
+        - file: ../common/src/stage_jump.c
+        - file: ../common/src/hbf.c
+
+  components:
+    - component: CMSIS:CORE
+
+  add-path:
+    - ../common/include
+
+  linker:
+    - script: ./linker/bootrom_board.ld.src
+      for-context: +Board
+    - script: ./linker/bootrom_an500.ld.src
+      for-context: +QEMU
+    - script: ./linker/bootrom_an500.ld.src
+      for-context: +HAPS
+    - script: ./linker/bootrom_an500.ld.src
+      for-context: +Renode
+
+  output:
+    base-name: $Project$
+    type: [elf, bin, map]

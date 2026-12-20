@@ -1,0 +1,6 @@
+cbuild-set:
+  generated-by: cmsis-toolbox@2.14.1
+  contexts:
+    - context: BootROM.Debug+QEMU
+    - context: Bootloader.Debug+QEMU
+    - context: Firmware.Debug+QEMU

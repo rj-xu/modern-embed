@@ -1,0 +1,113 @@
+---
+# modern-embed clang-tidy 配置
+#
+# 目标：静态检查能在 CI 中稳定通过，不产生嵌入式场景的误报。
+# 关键取舍见每项注释。
+#
+# 原则（与 AGENTS.md §3、§4 对齐）：
+#   1. 真实缺陷（未初始化、资源泄漏、越界、隐式转换）必须告警 -> 修代码。
+#   2. 与嵌入式惯例冲突的规则 -> 用 CheckOptions 精调，而不是整条关掉。
+#   3. 只有在规则与架构红线直接冲突时才整条排除，并写明原因。
+#
+# 注意：Checks 使用 YAML 折叠块（>），块内的 '#' 会被当成检查名文本解析，
+# 因此所有排除项的说明注释必须写在块外。
+
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -cert-dcl37-c,
+  -cert-dcl51-cpp,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-avoid-non-const-global-variables,
+  -cppcoreguidelines-macro-to-enum,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -cppcoreguidelines-pro-type-vararg,
+  -misc-non-private-member-variables-in-classes,
+  -misc-no-recursion,
+  -modernize-macro-to-enum,
+  -modernize-use-trailing-return-type,
+  -readability-braces-around-statements,
+  -readability-function-cognitive-complexity,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -readability-function-size,
+  -portability-no-assembler,
+  -misc-include-cleaner,
+  -misc-use-internal-linkage,
+  -performance-no-int-to-ptr,
+  -modernize-redundant-void-arg
+
+# 只检查工程自身代码，跳过 CMSIS / 工具链头文件
+#
+# 注意：路径分隔符必须同时接受 '/' 与 '\'。Windows 下 clang 输出的头文件路径
+# 形如 C:\...common\include\device.h，纯正斜杠正则会把整个头文件目录排除掉，
+# 导致 header 里的告警被静默吞掉（曾经踩过：真实 DB 用了正斜杠，fallback DB
+# 用了反斜杠，两次 tidy 结果不一致）。
+HeaderFilterRegex: '.*[/\\](common|bootrom|bootloader|firmware)[/\\].*'
+
+# CheckOptions:
+# ---------------------------------------------------------------------------
+# 嵌入式代码大量使用位域与强制转换，相关规则已在上面排除
+# ---------------------------------------------------------------------------
+CheckOptions:
+  - key: readability-braces-around-statements.ShortStatementLines
+    value: '2'
+  - key: cppcoreguidelines-pro-bounds-pointer-arithmetic
+    value: 'false'
+  - key: cppcoreguidelines-avoid-c-arrays
+    value: 'false'
+  - key: cppcoreguidelines-avoid-goto
+    value: 'false'
+  - key: readability-static-accessed-through-instance
+    value: 'false'
+  # 项目统一使用小写 u 后缀（0x40020000u），与 CMSIS 头文件风格一致。
+  # 保留小写后可以少一次全量重写，改名风险更低。
+  - key: readability-uppercase-literal-suffix.NewSuffixes
+    value: 'u'
+  # bugprone-signed-bitwise 报的是移位量（如 1u << 2 中的 2）为有符号字面量，
+  # 而非位运算的操作数本身有符号；正整数字面量作移位量是安全的。
+  - key: bugprone-signed-bitwise.IgnorePositiveIntegerLiterals
+    value: 'true'
+  # 链接器脚本导出的符号按 ARM/GCC 惯例以双下划线开头，
+  # 见 AGENTS.md §7（__bootloader_base / __firmware_base 等）。
+  - key: bugprone-reserved-identifier.AllowedIdentifiers
+    value: '__bootloader_base;__firmware_base;_estack;__sidata;__sdata;__edata;__sbss;__ebss'
+
+# ---------------------------------------------------------------------------
+# 整条排除的检查及原因
+# ---------------------------------------------------------------------------
+# -cppcoreguidelines-macro-to-enum / -modernize-macro-to-enum
+#   同一个检查的两个名字。项目的 HBF 寄存器映射（common/include/hbf_regs.h）
+#   按 AGENTS.md §4.1 必须被 QEMU C 设备模型、Renode C# 外设和 HAPS RTL
+#   逐项镜像，寄存器偏移 / 基地址 / 位掩码保持 #define 才有下面几个性质：
+#     1. 三个实现可以按行做文本 diff；
+#     2. 偏移值仍能用在 #if 预处理条件里（枚举常量不行）；
+#     3. 与 AGENTS.md §3 的 UPPER_SNAKE 宏约定以及 CMSIS DFP 的写法一致。
+#   该检查在 LLVM 23 已经没有任何可调选项（没有 IgnoredMacros），无法按宏名
+#   精调；而在寄存器表里挂 31 条 NOLINT 会直接破坏 §4.1 的镜像要求。
+#   注意 hbf_regs.h 里的命令码 HBF_CMD_* 已经是匿名 enum，两种写法是并存的：
+#   命令码是枚举语义，寄存器偏移是地址语义。
+# -portability-no-assembler
+#   AGENTS.md §4.2：尾跳必须留在 inline asm（置 MSP 会失效 C 栈）；
+#   §4.5 的 semihosting 同样依赖 bkpt 指令。与本检查直接冲突。
+# -misc-include-cleaner
+#   AGENTS.md §4.3：业务代码不得直接包含 vendor 头，只能经 device.h。
+#   该检查会要求在 .c 里直接包含提供 NVIC/SCB 的头文件，与红线相反。
+# -misc-use-internal-linkage
+#   启动向量表、main()、弱别名处理函数必须保持外部链接，
+#   否则链接器无法解析 Reset_Handler / 向量表符号。
+# -performance-no-int-to-ptr
+#   MMIO 访问必须把整数地址转成指针，这是硬件寄存器映射的本质用法。
+# -modernize-redundant-void-arg
+#   (void) 是 C23 中无参函数的规范写法；main(void) 与 CMSIS 惯例一致。

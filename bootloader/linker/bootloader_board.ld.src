@@ -1,0 +1,49 @@
+/* Bootloader (Stage-2) linker script - Board target (real SoC flash layout). */
+MEMORY
+{
+  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 0x00020000   /* 128 KB, sector 0 */
+  RAM   (rwx) : ORIGIN = 0x20002000, LENGTH = 0x0000E000   /* 56 KB */
+}
+
+ENTRY(Reset_Handler)
+__firmware_base = 0x08020000;
+
+SECTIONS
+{
+  .isr_vector :
+  {
+    . = ALIGN(4);
+    KEEP(*(.isr_vector))
+    . = ALIGN(4);
+  } > FLASH
+
+  .text :
+  {
+    . = ALIGN(4);
+    *(.text*)
+    *(.rodata*)
+    . = ALIGN(4);
+  } > FLASH
+
+  .data :
+  {
+    . = ALIGN(4);
+    __sdata = .;
+    *(.data*)
+    . = ALIGN(4);
+    __edata = .;
+  } > RAM AT > FLASH
+  __sidata = LOADADDR(.data);
+
+  .bss (NOLOAD) :
+  {
+    . = ALIGN(4);
+    __sbss = .;
+    *(.bss*)
+    *(COMMON)
+    . = ALIGN(4);
+    __ebss = .;
+  } > RAM
+
+  _estack = ORIGIN(RAM) + LENGTH(RAM);
+}

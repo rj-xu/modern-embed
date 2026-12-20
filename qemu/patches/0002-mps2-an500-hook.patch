@@ -1,0 +1,21 @@
+From: modern-embed <noreply@example.com>
+Subject: [PATCH 2/2] hw/arm/mps2: hook HBF controller into AN500
+
+Instantiate the hbf-ctrl SysBus device on the AN500 machine, map it at
+0x40020000, and connect its IRQ to NVIC external IRQ 6.
+
+The context lines below are matched by the build script's Python injector
+(qemu/inject_hbf.py) rather than by `git apply`, so this patch is provided
+for documentation/review. The injector performs the equivalent edits with
+fuzzy context matching to tolerate QEMU version differences.
+
+diff --git a/hw/arm/mps2.c b/hw/arm/mps2.c
+--- a/hw/arm/mps2.c
++++ b/hw/arm/mps2.c
+@@ -XXX,6 +XXX,10 @@
+     /* ... inside mps2_init(), after NVIC creation ... */
++
++    /* modern-embed: HBF controller at 0x40020000, IRQ -> NVIC[6] */
++    DeviceState *hbf = sysbus_create_varargs("hbf-ctrl", 0x40020000,
++                          qdev_get_gpio_in(nvic, 6), NULL);
++    qdev_prop_set_string(hbf, "backing-file", "hbf_image.bin");

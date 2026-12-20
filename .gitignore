@@ -1,0 +1,33 @@
+# pixi：环境本身不提交，lock 文件要提交（应用/项目类仓库）
+.pixi/
+# pixi.lock  <-- 不要忽略！应提交
+
+# 由 pixi task 下载的外部工具（体积大，按版本重新拉取）
+.tools/
+
+# CMSIS-Pack 缓存
+.packs/
+
+# 构建产物
+out/
+tmp/
+cmsis/
+compile_commands.json
+compile_macros.h
+.clang-tidy-db/
+*.cbuild-idx.yml
+*.cbuild-pack.yml
+*.cbuild-run.yml
+# 注意：solution/hbf.cbuild-set.yml 是手工维护的（不是生成物），不要忽略
+
+# QEMU 后端存储镜像
+*.bin.img
+hbf_image.bin
+
+# Renode 运行产物
+*.log
+
+# 编辑器
+*.swp
+*~
+.DS_Store

@@ -1,0 +1,13 @@
+{
+  "C_Cpp.intelliSenseEngine": "Disabled",
+  "clangd.arguments": [
+    "--compile-commands-dir=${workspaceFolder}/out/Firmware/Debug+QEMU",
+    "--query-driver=${env:PIXI_WORKSPACE_ROOT}/.tools/atfe-20.1.0/bin/clang"
+  ],
+  "cmsis-csolution.solutionFile": "solution/hbf.csolution.yml",
+  "files.associations": {
+    "*.ld.src": "c",
+    "*.repl": "ini",
+    "*.resc": "ini"
+  }
+}

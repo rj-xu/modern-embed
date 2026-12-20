@@ -1,0 +1,45 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "HW: CMSIS-DAP (pyOCD)",
+      "type": "gdbtarget",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "program": "${workspaceFolder}/out/Firmware/Board/Debug/Firmware.elf",
+      "gdb": "arm-none-eabi-gdb",
+      "initCommands": ["load", "break main"],
+      "target": { "server": "pyocd", "port": "3333" },
+      "cmsis": { "cbuildRunFile": "${command:cmsis-csolution.getCbuildRunFile}" }
+    },
+    {
+      "name": "SIM: QEMU gdbstub",
+      "type": "gdbtarget",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "program": "${workspaceFolder}/out/Firmware/QEMU/Debug/Firmware.elf",
+      "gdb": "arm-none-eabi-gdb",
+      "initCommands": ["break main"],
+      "target": { "server": "localhost", "port": "1234" }
+    },
+    {
+      "name": "SIM: Renode GDB",
+      "type": "gdbtarget",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "program": "${workspaceFolder}/out/Firmware/Renode/Debug/Firmware.elf",
+      "gdb": "arm-none-eabi-gdb",
+      "initCommands": ["monitor start", "break main"],
+      "target": { "server": "localhost", "port": "3334" }
+    },
+    {
+      "name": "HAPS: external GDB bridge",
+      "type": "gdbtarget",
+      "request": "attach",
+      "cwd": "${workspaceFolder}",
+      "program": "${workspaceFolder}/out/Firmware/HAPS/Release/Firmware.elf",
+      "gdb": "arm-none-eabi-gdb",
+      "target": { "server": "localhost", "port": "3335" }
+    }
+  ]
+}
